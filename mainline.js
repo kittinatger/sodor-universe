@@ -134,6 +134,7 @@ function deckAlong(g, j0, j1, colDeck, girderH, colGirder){
 const tube = (pts, r, m, g) => { const c = new THREE.CatmullRomCurve3(pts); const me = new THREE.Mesh(new THREE.TubeGeometry(c, pts.length * 3, r, 6, false), m); g.add(me); return me; };
 const rodBetween = (g, a, b, r, m) => { const d = b.clone().sub(a), L = d.length(); const me = add(g, new THREE.CylinderGeometry(r, r, L, 5), m, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); me.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize()); return me; };
 spans.forEach(sp => {
+  if(sp.kind === 'vicarstown') return;                                   // built by vicarstown.js
   const g = new THREE.Group(); grp.add(g);
   const jc = sp.jc, hwJ = Math.round((sp.gorge || 200) * M / STEP);
   if(sp.kind === 'suspension'){

@@ -1973,7 +1973,8 @@ const DEPOTS = [
      const o = KNAP.at(s0, -26); const base = KNAP.y(-150); o.y = 0;
      return {o, t, n, len: 200 * M, wid: 34 * M, side: -1, base};
    }},
-  {key: 'vicarstown', label: 'Vicarstown Sheds', station: 'Vicarstown', line: 'main', kind: 'shed', roads: [['rosie'], ['sonny'], ['hank'], ['douglas', 'donald']]},
+  // Vicarstown Sheds stand west of the station throat, clear of the trainshed and its viaduct (mainline.js)
+  {key: 'vicarstown', label: 'Vicarstown Sheds', station: 'Vicarstown', line: 'main', kind: 'shed', siteFn: (len, wid) => findSite('Vicarstown', 'main', len, wid, {lats: [14, 20, 28, 40], alongs: [-600, -680, -760, -860, -980, -1100]}), roads: [['rosie'], ['sonny'], ['hank'], ['douglas', 'donald']]},
   {key: 'dieselworks', label: 'Vicarstown Dieselworks', station: 'Vicarstown Dieselworks', line: 'dieselworks', kind: 'works', color: 0x5f7a9a, roads: [['den', 'dart'], ['dennis', 'norman'], ['sidney'], ['arry', 'bert']]},
   {key: 'wellsworth', label: 'Wellsworth Sheds', station: 'Wellsworth', line: 'main', kind: 'shed', roads: [['philip'], ['molly'], ['neville'], ['charlie']]},
   {key: 'scrapyard', label: 'Wellsworth Scrap Yard', station: 'Suddery', line: 'brendam', kind: 'scrap', roads: [['thomasTruck', 'thomasTruck']]},
@@ -2084,7 +2085,7 @@ function rectOK(o, t, n, len, wid){
 }
 function findSite(stName, lineId, len, wid, opt = {}){
   const line = LINES[lineId], u0 = K.lineU(line, stName);
-  const alongs = [0, 40, -40, 80, -80, 130, -130, 190, -190, 260, -260, 340, -340, 450, -450];
+  const alongs = opt.alongs || [0, 40, -40, 80, -80, 130, -130, 190, -190, 260, -260, 340, -340, 450, -450];
   let first = null;
   for(const lat of (opt.lats || [11, 18, 28, 42, 60])) for(const al of alongs) for(const side of [-1, 1]){
     const u = u0 + al * M / line.real.len;
@@ -2198,7 +2199,7 @@ function buildDepot(D){
   const shedLen = D.kind === 'shed' ? 26 : D.kind === 'works' ? 40 : 0;
   const extra = D.kind === 'clay' || D.kind === 'quarry' || D.kind === 'dump' || D.kind === 'scrap' || D.kind === 'cement' || D.kind === 'rescue' || D.kind === 'harbour' ? 18 : D.victor ? 12 : 0;
   const len = D.len || (yardLen + shedLen + 8), wid = Math.max(1, roads.length) * SITE_STEP + 4 + extra;
-  const site = (D.siteFn && D.siteFn()) || findSite(D.station, D.line, len, wid);
+  const site = (D.siteFn && D.siteFn(len, wid)) || findSite(D.station, D.line, len, wid);
   const kit = siteKit(site);
   roads.forEach((units, i) => {
     const b = 3 + i * SITE_STEP;
