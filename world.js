@@ -106,7 +106,7 @@ function clearAreaW(x, z, r){ K.clearArea(x, z, r); addZone(x, z, r); }
 const CITY = new Set(['Tidmouth', 'Knapford', 'Vicarstown', 'Suddery', 'Wellsworth']);
 const NOT_TOWN = new Set(['China Clay Works', 'Vicarstown Dieselworks', 'Sodor Search and Rescue Centre', 'Blue Mountain Quarry', 'Culdee Fell Summit',
   "Devil's Back", 'Skarloey Road', 'Sodor Ironworks', 'The Wharf', 'Hawin Tea Room', 'Elephant Park', 'Shiloh', 'Lakeside',
-  'Anopha Quarry', 'Ulfstead Castle']);
+  'Anopha Quarry', 'Ulfstead Castle', 'Misty Island Tunnel Sidings']);
 const towns = [];
 (function(){
   const cand = [];

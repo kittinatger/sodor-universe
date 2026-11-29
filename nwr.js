@@ -1983,7 +1983,7 @@ const DEPOTS = [
   // Ffarquhar Yards (Glynn, the coffee pots and the yard's wagons) are laid out and worked by track.js
   {key: 'steamworks', label: 'Sodor Steamworks', station: "Crovan's Gate", line: 'main', kind: 'works', color: 0x8a4a32, roads: [['hiro'], []], victor: true},
   {key: 'rescue', label: 'Sodor Search and Rescue Centre', station: 'Sodor Search and Rescue Centre', line: 'rescue', kind: 'rescue', roads: [['flynn'], ['rocky']]},
-  {key: 'harbour', label: 'Knapford Harbour (visitors from Misty Island)', station: 'Knapford Harbour', line: 'harbour', kind: 'harbour', roads: [['bash', 'logs'], ['dash', 'logs'], ['ferdinand']]},
+  // Bash, Dash and Ferdinand work the logging railway on Misty Island (misty.js)
   {key: 'dump', label: "Whiff's Waste Dump", station: 'Callandale', line: 'callandale', kind: 'dump', roads: [['scruff', 'rubbishTruck']]},
   {key: 'cement', label: 'Sodor Cement Works', station: 'Kirk Ronan', line: 'kirkronan', kind: 'cement', roads: [['fergus']]},
   {key: 'ulfstead', label: 'Ulfstead sidings', station: 'Ulfstead', line: 'toby', kind: 'siding', roads: [['museum']]},

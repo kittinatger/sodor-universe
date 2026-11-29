@@ -233,7 +233,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="terrain.js?v=6"></script>
-<script src="railways.js?v=10"></script>
+<script src="railways.js?v=11"></script>
 <script>
 // ===================== DATA =====================
 // Network (stations + track paths, in outline-map pixels) comes from railways.js,
@@ -244,6 +244,10 @@ const LORE = {
   "Knapford": "It stands beside Knapford Harbour on Sodor's west coast.",
   "Wellsworth": "It is a market town and Edward's station. East of here is Gordon's Hill, the steep bank where Edward once had to push Gordon's train to the top.",
   "Suddery": "It is the capital of Sodor.",
+  "Logging Station": "The heart of Misty Island's logging railway: the sawmill, the log piles, Ol' Wheezy the log loader and Hee-Haw the steam donkey. Bash, Dash and Ferdinand work from here.",
+  "Logging Camp": "Reached over the Shake Shake Bridge across the Logging Pond: the loggers' cabins and the Logging Locos' shed.",
+  "Misty Island Harbour": "A small harbour on Misty Island's coast, with a little wooden lighthouse. Logs are loaded onto the barge here.",
+  "Misty Island Tunnel Sidings": "The Sodor end of the Misty Island Tunnel, which runs under the sea to Misty Island, a couple of miles south of Brendam.",
   "Brendam Docks": "It is a busy harbour where goods move between trains and ships.",
   "China Clay Works": "Bill and Ben, the twin tank engines, work the china clay trains here.",
   "Ffarquhar": "The top of Thomas's branch line: one platform with a run-round loop, the yards and sheds to the north, and the Quarry Tramroad climbing to Anopha Quarry.",
@@ -328,6 +332,32 @@ function mapToWorld(px,py){ return {x:(px-T.imgW/2)*MAP_SCALE, z:(py-T.imgH/2)*M
     const p = mapToWorld(c*T.step, r*T.step), d2 = (p.x-w.x)**2 + (p.z-w.z)**2;
     if(d2 < 9*sig*sig) HEIGHTS[r*T.cols+c] += amp*Math.exp(-d2/(2*sig*sig));
   }
+})();
+// Misty Island: a small, steep, thickly wooded island a couple of miles off Sodor's south coast, south of
+// Brendam and west of Cabalnoo, where the Thomas wiki and Sam Wilkinson's 2018 map put it. Raised from the
+// sea floor here (region 4): hills of about 110 m, Echo Valley cutting across the west, and the hollow of
+// the Logging Pond under the Shake Shake Bridge. misty.js builds everything on it.
+const MISTY = {cx: 480, cy: 838, a: 34, b: 18, rot: 0.12, pond: [497.6, 842.1]};
+(function(){
+  const {cx, cy, a, b, rot} = MISTY, cr = Math.cos(rot), sr = Math.sin(rot);
+  const n2 = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f*f*(3-2*f), v = g*g*(3-2*g);
+    return (n2(i, j)*(1-u) + n2(i+1, j)*u)*(1-v) + (n2(i, j+1)*(1-u) + n2(i+1, j+1)*u)*v; };
+  for(let r=0;r<T.rows;r++) for(let c=0;c<T.cols;c++){
+    const px = c*T.step, py = r*T.step, dx = px-cx, dy = py-cy;
+    if(Math.abs(dx) > a*1.6 || Math.abs(dy) > a*1.6) continue;
+    const u = dx*cr + dy*sr, v = -dx*sr + dy*cr, th = Math.atan2(v/b, u/a);
+    const e = Math.hypot(u/a, v/b) * (1 + 0.1*Math.sin(3*th+1.3) + 0.07*Math.sin(5*th+0.4) + 0.04*Math.sin(9*th+2.1));
+    let hm;
+    if(e < 1) hm = 3 + 110*Math.pow(1-e*e, 0.75)*(0.7 + 0.6*vn(px/8, py/8)) - 28*Math.exp(-((u+10)**2/30 + (v-8)**2/40));
+    else if(e < 1.45) hm = -2 - 28*(e-1)/0.45;
+    else continue;
+    const i = r*T.cols + c, hw = Math.max(e < 1 ? 2 : -60, hm)*METRE;
+    HEIGHTS[i] = e < 1 ? hw : Math.max(HEIGHTS[i], hw);
+    if(e < 1.02) REGION[i] = 4;
+  }
+  const pc = Math.round(MISTY.pond[0]/T.step), pr = Math.round(MISTY.pond[1]/T.step), pi = pr*T.cols + pc;
+  HEIGHTS[pi] = Math.min(HEIGHTS[pi-1], HEIGHTS[pi+1], HEIGHTS[pi-T.cols], HEIGHTS[pi+T.cols]) - 16*METRE;
 })();
 // Height of the rendered surface itself (same triangle split as the mesh), so life-size
 // vehicles and track sit exactly on the ground rather than on a bilinear approximation.
@@ -536,7 +566,7 @@ function buildTerrain(){
   const nrm = geo.attributes.normal.array, col = new Float32Array(n*3);
   const C = (h)=>new THREE.Color(h);
   const SAND=C(0xdccb92), GRASS_LO=C(0x72b04e), GRASS=C(0x58963c), MOOR=C(0x7d8a52),
-        ROCK=C(0x8c867a), PEAK=C(0xd9d6cf), SHALLOW=C(0xc9b98a), DEEP=C(0x1d3f52), tmp=new THREE.Color();
+        ROCK=C(0x8c867a), PEAK=C(0xd9d6cf), SHALLOW=C(0xc9b98a), DEEP=C(0x1d3f52), MISTY_GREEN=C(0x355a3c), tmp=new THREE.Color();
   for(let i=0;i<n;i++){
     const h=HEIGHTS[i]/VEXAG, slope=Math.min(1,(1-nrm[i*3+1])*0.55/(VEXAG*VEXAG));   // as steep-looking as before
     const gc=i%cols, gr=(i/cols)|0;
@@ -556,7 +586,8 @@ function buildTerrain(){
       tmp.copy(ROCK).lerp(PEAK, Math.min(1,(h-11)/2.5));
     }
     if(h>0.45) tmp.lerp(ROCK, Math.min(1, Math.max(0, (slope-0.18)*2.2)));
-    if(h>0 && REGION[i]!==1){                  // Isle of Man / England: muted so Sodor reads first
+    if(h>0.2 && REGION[i]===4) tmp.lerp(MISTY_GREEN, 0.6);          // Misty Island: dark, dense conifer forest
+    else if(h>0 && REGION[i]!==1){                  // Isle of Man / England: muted so Sodor reads first
       const g=(tmp.r+tmp.g+tmp.b)/3; tmp.r=tmp.r*0.55+g*0.45; tmp.g=tmp.g*0.55+g*0.45; tmp.b=tmp.b*0.55+g*0.45;
       tmp.multiplyScalar(0.85);
     }
@@ -653,7 +684,8 @@ const boreMat = new THREE.MeshBasicMaterial({color:0x050505});
 const portalFaceGeo = new THREE.BoxGeometry(3.0, 2.3, 0.7), portalBoreGeo = new THREE.BoxGeometry(1.6, 1.55, 0.74);
 const TRACK_STEP = 6*METRE;
 // Skarloey Road Viaduct: ten arches just before Skarloey Road station, coming up from Shiloh.
-const VIADUCTS = {culdeefell: {name:"Skarloey Road Viaduct", station:"Skarloey Road", before:330, len:110, h:14, ramp:170}};
+const VIADUCTS = {culdeefell: {name:"Skarloey Road Viaduct", station:"Skarloey Road", before:330, len:110, h:14, ramp:170},
+  misty: {name:"Shake Shake Bridge", station:"Logging Camp", before:700, len:100, h:11, ramp:90}};      // over the Logging Pond
 const GAUGE_M = {standard:1.435, narrow:0.686, rack:0.8, miniature:0.381, industrial:0.61, closed:0.686};
 const BED_M   = {standard:3.6, narrow:2.3, rack:2.4, miniature:1.3, industrial:1.9, closed:2.3};
 const realTrackGroup = new THREE.Group(); scene.add(realTrackGroup);
@@ -1357,11 +1389,12 @@ updateCam();
 document.getElementById('loading').style.display='none';
 animate();
 </script>
-<script src="characters.js?v=24"></script>
+<script src="characters.js?v=25"></script>
 <script src="arlesdale.js?v=2"></script>
 <script src="duties.js?v=8"></script>
-<script src="nwr.js?v=38"></script>
+<script src="nwr.js?v=39"></script>
 <script src="cfr.js?v=3"></script>
+<script src="misty.js?v=1"></script>
 <script src="knapford.js?v=3"></script>
 <script src="tidmouth.js?v=2"></script>
 <script src="ffarquhar.js?v=4"></script>
@@ -1369,7 +1402,7 @@ animate();
 <script src="ops.js?v=17"></script>
 <script src="vehicles.js?v=2"></script>
 <script src="crew.js?v=5"></script>
-<script src="world.js?v=17"></script>
+<script src="world.js?v=18"></script>
 <script src="life.js?v=15"></script>
 <script src="scenery.js?v=2"></script>
 </body>
