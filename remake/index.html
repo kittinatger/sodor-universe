@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Island of Sodor</title>
+<style>
+:root{
+  --bg:#0f1820; --panel:rgba(16,26,34,0.92); --panel2:rgba(255,255,255,0.05); --line:rgba(255,255,255,0.1);
+  --text:#e8eef2; --muted:#93a4b0; --accent:#f2c419; --accent2:#2a6fc9; --radius:12px;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#dfe9f0; --panel:rgba(250,252,253,0.94); --panel2:rgba(0,0,0,0.04); --line:rgba(0,0,0,0.1); --text:#17222b; --muted:#5a6a76; --accent:#c8901a; --accent2:#2a6fc9; } }
+:root[data-theme="dark"]{ --bg:#0f1820; --panel:rgba(16,26,34,0.92); --text:#e8eef2; --muted:#93a4b0; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#view{position:fixed;inset:0}
+#view canvas{display:block;touch-action:none}
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none;z-index:5}
+#top > *{pointer-events:auto}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);backdrop-filter:blur(8px);display:flex;align-items:center;gap:2px;padding:4px}
+.brand{padding:6px 12px;font-weight:700;letter-spacing:.02em}
+#clock{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);padding:6px 10px;min-width:92px}
+.pill button{background:none;border:0;color:var(--text);padding:6px 10px;border-radius:8px;font:inherit;cursor:pointer}
+.pill button.on{background:var(--accent);color:#1a1405;font-weight:700}
+.pill button:hover:not(.on){background:var(--panel2)}
+#panelToggle{font-size:16px}
+#panel{position:fixed;top:64px;left:10px;bottom:10px;width:320px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);backdrop-filter:blur(8px);display:flex;flex-direction:column;z-index:4;transition:transform .25s}
+body.panel-closed #panel{transform:translateX(-340px)}
+#tabs{display:flex;gap:4px;padding:8px}
+#tabs button{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:7px;border-radius:8px;font:inherit;cursor:pointer}
+#tabs button.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+#search{margin:0 8px 8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+.list{overflow:auto;padding:0 6px 10px;flex:1}
+.group{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:12px 8px 4px;display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer}
+.row:hover{background:var(--panel2)}
+.row i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.3)}
+.row small{color:var(--muted);font-size:12px;text-align:right}
+.row.idle b{opacity:.6}
+#card{position:fixed;right:10px;bottom:10px;width:380px;max-height:calc(100% - 84px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);backdrop-filter:blur(8px);padding:14px 16px;z-index:6}
+#card h3{margin:2px 0 8px;font-size:20px}
+#cardKind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+#cardClose{position:absolute;top:8px;right:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer}
+#card .lead{margin:0 0 10px}
+#card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0 0 8px}
+#card dt{color:var(--muted)} #card dd{margin:0}
+#card h4{margin:12px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+#card p{margin:0}
+#cardActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#cardActions button{background:var(--accent2);color:#fff;border:0;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+#cardActions .src{color:var(--muted);margin-left:auto;font-size:12px}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);padding:14px 20px;border-radius:var(--radius);border:1px solid var(--line);z-index:9}
+#credit{position:fixed;right:12px;top:68px;font-size:11px;color:var(--muted);max-width:260px;text-align:right;z-index:3;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+@media (max-width:760px){
+  #panel{top:auto;left:0;right:0;bottom:0;width:auto;height:46%;border-radius:var(--radius) var(--radius) 0 0}
+  body.panel-closed #panel{transform:translateY(110%)}
+  #card{left:10px;right:10px;width:auto;bottom:10px;max-height:52%}
+  #credit{display:none}
+  .brand{display:none}
+}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="top">
+  <div class="pill"><button id="panelToggle" title="Show or hide the panel">☰</button><span class="brand">Island of Sodor</span><span id="clock">Mon 07:00</span></div>
+  <div class="pill" id="speed"></div>
+  <div class="pill" id="era" title="Which canon to show"></div>
+  <div class="pill"><button id="home">Whole island</button></div>
+</div>
+<aside id="panel">
+  <div id="tabs"><button class="on" data-tab="engines">Engines</button><button data-tab="lines">Lines</button><button data-tab="places">Places</button></div>
+  <input id="search" type="search" placeholder="Search engines, lines and places" aria-label="Search">
+  <div id="tab-engines" class="list"></div>
+  <div id="tab-lines" class="list" hidden></div>
+  <div id="tab-places" class="list" hidden></div>
+</aside>
+<section id="card" hidden>
+  <button id="cardClose" aria-label="Close">×</button>
+  <div id="cardKind"></div><h3 id="cardTitle"></h3>
+  <div id="cardBody"></div>
+  <div id="cardActions"></div>
+</section>
+<div id="loading">Loading…</div>
+<div id="credit">Facts from the Thomas the Tank Engine Wiki; routes after Sam Wilkinson's TV-series map of Sodor. A fan project.</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="data/terrain.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
