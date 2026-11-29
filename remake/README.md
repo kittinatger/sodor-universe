@@ -32,24 +32,35 @@ The world is in real metres (x east, z south, y up). ES modules, no build step, 
 - `src/terrain.js` — the ground from the height map, Misty Island, exact `heightAt`
 - `src/world.js` — renderer, sky and sun through the day, the sea, the camera (orbit, pan, zoom, follow, fly to)
 - `src/railway.js` — every line as a 5 m-sampled centreline: graded, level through tunnels, bridged over water;
-  track drawn for its gauge, banks, piers, tunnel mouths, platforms, buildings and names; the coloured overview
+  piers, tunnel mouths, station names and the coloured overview
+- `src/network.js` — the track itself: tracks joined at nodes, points wherever a node has two roads on one side.
+  Laid on the centrelines in (distance along, offset) space: the Main Line's two tracks (trains keep left);
+  platform loops, island platforms and scissors crossovers at its big stations; termini with buffer stops, a
+  release crossing and a run-round loop; passing loops on single lines; a bay with its own run-round for each
+  branch beside its junction station, linked to the parent line beyond it; engine sheds and carriage sidings off
+  ladders of points. Draws the track for its gauge, the banks, buffer stops, platforms, buildings and sheds
 - `src/models.js` — engines built from the database (wheel arrangement and type decide the shape, the livery text
   the colours, the infobox the number), coaches and wagons
-- `src/trains.js` — the duty table (each engine's job in the series) and the trains: station calls, running round at
-  termini, keeping left and keeping their distance on the double-track Main Line
+- `src/trains.js` — the duty table (each engine's job in the series) and the trains. A train finds its way with a
+  shortest-path search over the tracks (reversing where it may), reserves the track ahead block by block and sets
+  the points as it goes; a single line, or a wrong-road move in a station, is taken all at once, and a train never
+  stops foul of points. Engines run round, couple and uncouple. Each engine's day: out of its shed (its home in the
+  wiki where that is on its own or a joined line, else a shed at the start of its run), its train from the
+  sidings, its service all day, the train back to the sidings and the engine back to the shed
 - `src/ui.js` — top bar, engines / lines / places panel with search, the info card with each fact's wiki source
 
-## Built so far (first build)
+## Built so far
 
 - The island and Misty Island, sea, sky and day/night
 - All 29 lines and 94 stations, in both canons; the Main Line double track
-- 202 engines in the database; 42 at work on their lines (39 in TV mode, plus the Culdee Fell engines in
-  Railway Series mode)
+- The track network: about 660 tracks and 350 sets of points, 18 branch bays, 24 yards of sheds and sidings
+- 202 engines in the database; 37 at work, each working a full day from shed to shed (35 in TV mode, plus the
+  Culdee Fell engines in Railway Series mode). A simulated week runs without a train stuck
 
 ## Next
 
 1. Map: the Main Line's landscape (Gordon's Hill, the gorges), stations remade by size, town and village sites
-2. Railway: a real track network with points, sidings, yards and engine sheds, signalling between trains
+2. Railway: Tidmouth Sheds' turntable and roundhouse; goods yards that trucks are shunted in and out of
 3. Engines: hand-tuned models for every principal character from reference images, faces from the series
 4. Operations: timetables and rosters by day of the week, goods traffic between real sources and destinations
 5. Towns, roads, road vehicles, boats and aircraft; the landmarks
