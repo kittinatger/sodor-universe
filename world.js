@@ -740,6 +740,7 @@ crossings.forEach(c => {
   } else if(c.kind === 'under'){
     // the railway on its bank or viaduct crosses the road on a small girder bridge
     if(c.line.real.viaduct) { const V = c.line.real.viaduct, j = c.u * (c.line.real.n - 1); if(j > V.j0 - 3 && j < V.j1 + 3) return; }
+    { const j = c.u * (c.line.real.n - 1); if((c.line.real.spans || []).some(s => j > s.j0 - 3 && j < s.j1 + 3)) return; }      // the Main Line's own bridges (mainline.js)
     const g = new THREE.Group(), h = (c.ty - c.gnd) / M, span = hw * 2 + 3;
     for(const e of [1, -1]) box(g, 4.5, h, 2.0, mat(STONE, 0.9), 0, h / 2 - 0.5, e * (span / 2 + 1));
     box(g, 4.2, 0.9, span + 2, mat(STEEL, 0.6, 0.3), 0, h - 0.95, 0);
@@ -1320,7 +1321,7 @@ const vicarstownBridge = {};
     const pts = [], ys = [], V = R.viaduct, rampN = V ? Math.round(V.ramp / 6) + 4 : 0;
     for(let q = 0; q < R.n; q++){
       pts.push(new V3(R.x[q], 0, R.z[q]));
-      ys.push(V && q > V.j0 - rampN && q < V.j1 + rampN ? -1e9 : R.y[q] - 0.5 * M);   // the Culdee Fell viaduct has its own banks
+      ys.push((V && q > V.j0 - rampN && q < V.j1 + rampN) || (R.spans || []).some(s => q > s.j0 - 2 && q < s.j1 + 2) ? -1e9 : R.y[q] - 0.5 * M);   // viaducts and bridges stand on their own piers
     }
     bankAlong(pts, ys, half * M, 1.2 * M);
   });

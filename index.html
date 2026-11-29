@@ -359,6 +359,80 @@ const MISTY = {cx: 480, cy: 838, a: 34, b: 18, rot: 0.12, pond: [497.6, 842.1]};
   const pc = Math.round(MISTY.pond[0]/T.step), pr = Math.round(MISTY.pond[1]/T.step), pi = pr*T.cols + pc;
   HEIGHTS[pi] = Math.min(HEIGHTS[pi-1], HEIGHTS[pi+1], HEIGHTS[pi-T.cols], HEIGHTS[pi+T.cols]) - 16*METRE;
 })();
+// The Main Line's landscape, after the Thomas wiki's route (Sam Wilkinson's map): Gordon's Hill climbing
+// steeply out of Wellsworth and easing down to Maron; the gorge of the Reagh under the Sodor Suspension
+// Bridge; the Hawin Ab under the Viaduct west of Cronk; the stream under the bridge where Henry and Gordon
+// met a stray cow; the valley the Big Dipper crosses beyond Kellsthorpe Road; and Crosby Lake. Every river
+// is traced downhill from the line to the sea and its valley carved into the ground; the spans themselves
+// are levelled where the line is built, and mainline.js builds the bridges and everything beside the line.
+const MAINLINE = (()=>{
+  const P = RAIL.lines.find(l=>l.id==='main').path, cum = [0];
+  for(let i=1;i<P.length;i++) cum.push(cum[i-1] + Math.hypot(P[i][0]-P[i-1][0], P[i][1]-P[i-1][1]));
+  const K = 131.2/cum[cum.length-1], PXM = MAP_SCALE/METRE;             // km per map px along the route; metres per px
+  const at = km => { const s = km/K; let i = 1; while(i < P.length-1 && cum[i] < s) i++;
+    const a = P[i-1], b = P[i], t = Math.max(0, Math.min(1, (s-cum[i-1])/((cum[i]-cum[i-1])||1))), tx = b[0]-a[0], ty = b[1]-a[1], l = Math.hypot(tx, ty)||1;
+    return {x: a[0]+tx*t, y: a[1]+ty*t, tx: tx/l, ty: ty/l}; };
+  const hPx = (x, y) => { const w = mapToWorld(x, y); return heightAtRaw(w.x, w.z); };
+  const sm = t => { t = Math.max(0, Math.min(1, t)); return t*t*(3-2*t); };
+  const segDist = (px, py, ax, ay, bx, by) => { const dx = bx-ax, dy = by-ay, l2 = dx*dx+dy*dy, t = l2 ? Math.max(0, Math.min(1, ((px-ax)*dx+(py-ay)*dy)/l2)) : 0; return {d: Math.hypot(px-ax-dx*t, py-ay-dy*t), t}; };
+  // each grid vertex near a polyline (map px): its distance (m) and where along the polyline it falls
+  function nearLine(pts, reach, fn){
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; pts.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    const rp = reach/PXM, c0 = Math.max(0, Math.floor((x0-rp)/T.step)), c1 = Math.min(T.cols-1, Math.ceil((x1+rp)/T.step)), r0 = Math.max(0, Math.floor((y0-rp)/T.step)), r1 = Math.min(T.rows-1, Math.ceil((y1+rp)/T.step));
+    for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
+      const px = c*T.step, py = r*T.step; let best = null;
+      for(let i=0;i+1<pts.length;i++){ const q = segDist(px, py, pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1]); if(!best || q.d < best.d) best = {d: q.d, f: i + q.t}; }
+      if(best && best.d*PXM < reach) fn(r*T.cols + c, best.d*PXM, best.f);
+    }
+  }
+  // Gordon's Hill: up from Wellsworth to a summit 4 km on, then a long gentle fall to Maron
+  const kW = 30.6, kP = 34.6, kM = 42.6, prof = [];
+  for(let km = kW; km <= kM + 1e-6; km += 0.1){ const p = at(km); prof.push({km, x: p.x, y: p.y, h: hPx(p.x, p.y)}); }
+  const hW = prof[0].h, hM = prof[prof.length-1].h, hP = Math.max(...prof.map(q => q.h)) + 34*METRE;
+  const target = km => km < kP ? hW + (hP-hW)*sm((km-kW)/(kP-kW)) : hP + (hM-hP)*(km-kP)/(kM-kP);
+  const lift = prof.map(q => Math.max(0, target(q.km) - q.h));
+  nearLine(prof.map(q => [q.x, q.y]), 2300, (i, d, f) => { const k = Math.min(lift.length-1, Math.floor(f)), up = lift[k] + (lift[Math.min(lift.length-1, k+1)] - lift[k])*(f-k);
+    HEIGHTS[i] += up * (1 - sm((d-450)/1850)); });
+  // the high ground between Crosby and Wellsworth that the Reagh has cut its gorge through
+  { const k0 = 23.4, k1 = 26.0, k2 = 28.8, k3 = 29.9, amp = 40*METRE, pts = [], lf = [];
+    for(let km = k0; km <= k3 + 1e-6; km += 0.1){ const p = at(km); pts.push([p.x, p.y]); lf.push(amp*sm((km-k0)/(k1-k0))*(1 - sm((km-k2)/(k3-k2)))); }
+    nearLine(pts, 2600, (i, d, f) => { const k = Math.min(lf.length-1, Math.floor(f)), up = lf[k] + (lf[Math.min(lf.length-1, k+1)] - lf[k])*(f-k);
+      HEIGHTS[i] += up * (1 - sm((d-600)/2000)); }); }
+  // rivers: traced from the line downhill to the sea and a little way uphill, their valleys carved
+  const RIVERS = [], spans = [];
+  function river(o){
+    const p = at(o.km), nx = -p.ty, ny = p.tx, trackH = hPx(p.x, p.y);
+    const side = hPx(p.x+nx*6, p.y+ny*6) < hPx(p.x-nx*6, p.y-ny*6) ? 1 : -1;
+    const trace = (sx, sy, down, maxK) => { const pts = []; let x = p.x, y = p.y, vx = sx, vy = sy;
+      for(let k=0;k<maxK;k++){ x += vx; y += vy; pts.push([x, y]); const hh = hPx(x, y); if(down && hh < -1.5*METRE) break;
+        if(k >= 5){ const gx = hPx(x+0.6, y) - hPx(x-0.6, y), gy = hPx(x, y+0.6) - hPx(x, y-0.6), gl = Math.hypot(gx, gy)||1;
+          const tx = (down ? -gx : gx)/gl, ty = (down ? -gy : gy)/gl; vx = vx*0.75 + tx*0.25; vy = vy*0.75 + ty*0.25; const vl = Math.hypot(vx, vy)||1; vx /= vl; vy /= vl; } }
+      return pts; };
+    const down = trace(nx*side, ny*side, true, 300), up = trace(-nx*side, -ny*side, false, 26);
+    const path = up.slice().reverse().concat([[p.x, p.y]], down), ic = up.length;
+    // the bed: deepest under the line, falling steadily to the sea, rising to the source
+    const bed = path.map((q, i) => { const s = Math.abs(i - ic)*PXM, d = i >= ic ? Math.max(5, o.depth*Math.exp(-s/1300)) : o.depth*Math.max(0, 1 - s/(ic*PXM + 1)); return hPx(q[0], q[1]) - d*METRE; });
+    bed[ic] = Math.max(trackH - o.depth*METRE, 8*METRE);                 // the river runs well above the sea under the bridge
+    for(let i=ic+1;i<bed.length;i++) bed[i] = Math.min(bed[i], bed[i-1] - 0.02*METRE);
+    for(let i=ic-1;i>=0;i--) bed[i] = Math.max(bed[i], bed[i+1] + 0.02*METRE);
+    const hwAt = f => { const s = Math.abs(f - ic)*PXM; return f >= ic ? Math.max(o.hw*0.4, o.hw*Math.exp(-s/1800)) : o.hw*Math.max(0.35, 1 - s/(ic*PXM + 1)); };
+    nearLine(path, o.hw, (i, d, f) => { const k = Math.min(bed.length-2, Math.floor(f)), b = bed[k] + (bed[k+1]-bed[k])*(f-k), w = hwAt(f);
+      if(d >= w || HEIGHTS[i] <= b) return; HEIGHTS[i] = b + (HEIGHTS[i]-b)*Math.pow(d/w, o.pow); });
+    RIVERS.push({name: o.river, path, bed, wid: o.wid, ic});
+    spans.push({name: o.name, kind: o.kind, px: [p.x, p.y], half: o.half, sag: o.sag || 0, km: o.km, river: o.river, gorge: o.hw});
+  }
+  river({name: 'Sodor Suspension Bridge', kind: 'suspension', river: 'River Reagh', km: 27.5, depth: 62, hw: 300, pow: 2.6, half: 390, wid: 22});
+  river({name: 'The Viaduct', kind: 'viaduct', river: 'Hawin Ab', km: 47.0, depth: 48, hw: 290, pow: 1.6, half: 330, wid: 16});
+  river({name: 'The Stray Cow Bridge', kind: 'girder', river: 'a stream', km: 62.0, depth: 9, hw: 110, pow: 1.4, half: 70, wid: 5});
+  river({name: 'The Big Dipper', kind: 'dipper', river: 'the Kellsthorpe Burn', km: 84.0, depth: 38, hw: 260, pow: 1.7, half: 300, sag: 7, wid: 9});
+  // Crosby Lake, just beyond Crosby, on the lower side of the line
+  const lake = (()=>{ const p = at(20.8), nx = -p.ty, ny = p.tx, side = hPx(p.x+nx*5, p.y+ny*5) < hPx(p.x-nx*5, p.y-ny*5) ? 1 : -1;
+    const cx = p.x + nx*side*5.3, cy = p.y + ny*side*5.3, w = mapToWorld(cx, cy), level = hPx(cx, cy) - 3*METRE, R = 340;
+    nearLine([[cx, cy], [cx+0.01, cy]], R*1.35, (i, d) => { const bottom = level - 8*METRE*(1 - (d/R)**2);
+      HEIGHTS[i] = d < R ? Math.min(HEIGHTS[i], bottom) : Math.min(HEIGHTS[i], level + 1.5*METRE + (HEIGHTS[i] - level)*sm((d-R)/(R*0.35))); });
+    return {x: w.x, z: w.z, y: level, r: R*1.3*METRE, km: 20.8}; })();
+  return {at, K, PXM, RIVERS, spans, lake, hill: {kW, kP, kM}};
+})();
 // Height of the rendered surface itself (same triangle split as the mesh), so life-size
 // vehicles and track sit exactly on the ground rather than on a bilinear approximation.
 function heightAtRaw(x,z){
@@ -866,6 +940,10 @@ function buildTrack(line){
   tun.forEach(([j0,j1])=>{ for(let j=j0+1;j<j1;j++) rIn[j]=1; });
   for(let j=0;j<M;j++){ let s=0,c=0; for(let k=-2;k<=2;k++){ const q=j+k; if(q>=0&&q<M){ s+=hg[q]; c++; } } ry[j] = Math.max(s/c, hg[j]) + 0.55*METRE; }
   tun.forEach(([j0,j1])=>{ for(let j=j0;j<=j1;j++) ry[j] = ry[j0]+(ry[j1]-ry[j0])*(j-j0)/Math.max(1,j1-j0); });
+  // the Main Line's bridges (MAINLINE): the deck runs straight from rim to rim; the Big Dipper sags
+  const spans = line.id==='main' ? MAINLINE.spans.map(sp=>{ const w = mapToWorld(sp.px[0], sp.px[1]), jc = nearestSample(rp, w), stepM = guideLen/(M-1)/METRE, hj = Math.round(sp.half/stepM);
+    return Object.assign({}, sp, {jc, j0: Math.max(1, jc-hj), j1: Math.min(M-2, jc+hj)}); }) : [];
+  spans.forEach(s=>{ const a = ry[s.j0], b = ry[s.j1]; for(let j=s.j0;j<=s.j1;j++){ const f = (j-s.j0)/(s.j1-s.j0); ry[j] = a+(b-a)*f - (s.sag||0)*METRE*Math.sin(Math.PI*f); } });
   // Viaducts: the track is lifted over the span (with ramps either side) so the arches stand clear of the ground.
   let viaduct = null;
   const V = VIADUCTS[line.id];
@@ -889,7 +967,7 @@ function buildTrack(line){
       ry[j] = yS*k + ry[j]*(1-k);
     }
   }
-  line.real = {x:rx, y:ry, z:rz, n:M, len:guideLen, tun: tun.map(([a,b])=>[a/(M-1), b/(M-1)]), viaduct, levelY};
+  line.real = {x:rx, y:ry, z:rz, n:M, len:guideLen, tun: tun.map(([a,b])=>[a/(M-1), b/(M-1)]), viaduct, levelY, spans};
   if(line.id==='main') KNAP.init(line);
 
   const bed = BED_M[line.kind]*METRE/2, rep = (line.kind==='standard'?0.75:0.9)*METRE;
@@ -1402,7 +1480,8 @@ animate();
 <script src="ops.js?v=17"></script>
 <script src="vehicles.js?v=2"></script>
 <script src="crew.js?v=5"></script>
-<script src="world.js?v=18"></script>
+<script src="mainline.js?v=5"></script>
+<script src="world.js?v=19"></script>
 <script src="life.js?v=15"></script>
 <script src="scenery.js?v=2"></script>
 </body>
