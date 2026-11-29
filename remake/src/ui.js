@@ -66,6 +66,7 @@ export function buildUI(db){
     if(e.rws && canon.era !== 'RWS'){ const d = []; if(e.rws.number && e.rws.number !== (e.number && e.number.raw)) d.push(`number ${e.rws.number}`); if(e.rws.config && e.rws.config !== e.config) d.push(`wheel arrangement ${e.rws.config}`); if(e.rws.basis && e.rws.basis !== e.basis) d.push(`based on ${e.rws.basis}`);
       if(d.length) html += sec('In the Railway Series', `In the books: ${d.join('; ')}.`); }
     html += `<h4>Now</h4><p id="liveStatus">${t ? esc(t.status) + ' — ' + esc(t.job) + '.' : 'Not at work on the island in this build yet.'}</p>`;
+    if(t && t.r) html += `<h4>Its day</h4><p>${esc(t.r.names[0])} to ${esc(t.r.names.at(-1))}${t.r.consist ? ', its train kept overnight in the sidings at ' + esc(t.r.A) : ''}; it sleeps in ${esc(t.r.shedName)}.</p>`;
     live = t || null;
     open(e.era === 'RWS' ? 'The Railway Series · Engine' : 'Engine', e.name, html, e.page, t ? [['Follow', () => { followObject(t.unit[0].g, Math.max(40, t.trainLen * 1.2)); }], ['Fly to', () => { const p = t.unit[0].g.position; flyTo(p.x, p.y, p.z, Math.max(60, t.trainLen * 1.4)); }]] : []);
   }
@@ -78,7 +79,7 @@ export function buildUI(db){
   function showStation(n){
     const S = STATIONS.get(n), w = S.st.wiki, lines = [...new Set([...LINES.values()].filter(l => l.stations.some(s => s.name === n)).map(l => l.name))];
     const html = (w ? `<p class="lead">${esc(w.intro)}</p>` : '') + `<dl><dt>Lines</dt><dd>${esc(lines.join(' · '))}</dd>${w && w.platforms ? `<dt>Platforms</dt><dd>${esc(w.platforms)}</dd>` : ''}${w && w.managedBy ? `<dt>Managed by</dt><dd>${esc(w.managedBy)}</dd>` : ''}${w && w.location ? `<dt>Location</dt><dd>${esc(w.location)}</dd>` : ''}</dl>` +
-      sec('Trains calling', TRAINS.filter(t => t.visibleEra && t.line === S.line && t.stops.concat([]).some(s => s.name === n)).map(t => t.e.name).join(', '));
+      sec('Trains calling', TRAINS.filter(t => t.visibleEra && t.stops.some(s => s.name === n)).map(t => t.e.name).join(', '));
     live = null; open(S.st.kind === 'closed' ? 'Closed station' : 'Station', n, html, w && w.page, [['Fly to', () => flyTo(S.x, S.y, S.z, 600)]]);
     flyTo(S.x, S.y, S.z, 1500);
   }

@@ -3,7 +3,8 @@ import {loadData, canon} from './core.js';
 import {buildTerrain} from './terrain.js';
 import {scene, camera, onFrame, flyTo, fitDist} from './world.js';
 import {buildRailway} from './railway.js';
-import {startTrains, TRAINS} from './trains.js';
+import {startTrains, planNeeds, TRAINS} from './trains.js';
+import {buildNetwork} from './network.js';
 import {buildUI} from './ui.js';
 
 const status = document.getElementById('loading');
@@ -18,13 +19,17 @@ const status = document.getElementById('loading');
     await new Promise(r => setTimeout(r, 20));
     const rail = buildRailway(net);
     window.SODOR_LABELS = rail.labels;
+    const needs = planNeeds(db, net);
+    status.textContent = 'Laying the points, sidings and sheds…';
+    await new Promise(r => setTimeout(r, 20));
+    const nw = buildNetwork(net, needs);
     status.textContent = 'Lighting the engines…';
     await new Promise(r => setTimeout(r, 20));
     startTrains(db);
     const ui = buildUI(db);
     onFrame(() => rail.update(camera));
     canon.listeners.push(() => rail.update(camera));
-    window.SODOR = {db, net, TRAINS, ui};
+    window.SODOR = {db, net, TRAINS, ui, nw, flyTo};
     status.remove();
     flyTo(0, 0, 4000, fitDist(), 0.0, 0.62);
   } catch(err){ status.textContent = 'Could not build the island: ' + err.message; console.error(err); }

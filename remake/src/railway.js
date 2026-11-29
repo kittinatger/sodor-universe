@@ -1,15 +1,16 @@
-// railway.js: every line on the map as track on the ground. Each line is a centreline sampled every 5 m along
-// the route traced from the TV-series map; its level follows the ground smoothed into railway grades, runs
-// straight through tunnels, and crosses water on bridges. The Main Line is double track. Track is drawn for
-// its gauge: standard (1435 mm), the Skarloey Railway's 2 ft 3 in, the Culdee Fell's 800 mm rack, the
-// Arlesdale Railway's 15 in; closed lines are grassed-over trackbeds.
+// railway.js: every line on the map as a centreline sampled every 5 m along the route traced from the TV-series
+// map; its level follows the ground smoothed into railway grades, runs straight through tunnels, and crosses water
+// on bridges. The Main Line is double track. network.js lays the actual tracks on these centrelines; this module
+// draws the bridges and tunnel mouths, the coloured overview seen from afar, and the station names. Track gauges:
+// standard (1435 mm), the Skarloey Railway's 2 ft 3 in, the Culdee Fell's 800 mm rack, the Arlesdale Railway's
+// 15 in; closed lines are grassed-over trackbeds.
 import {pxToWorld, clamp, lerp, mat, add, box, cylY, canvasTex, hex, canon} from './core.js';
 import {heightAt} from './terrain.js';
 import {scene, view} from './world.js';
 
 export const GAUGE = {standard: 1.435, narrow: 0.686, rack: 0.8, miniature: 0.381, industrial: 0.61, closed: 1.435};
 export const BED = {standard: 3.4, narrow: 2.3, rack: 2.4, miniature: 1.3, industrial: 1.9, closed: 3.4};
-const LANE = 1.78;                                           // half the distance between the Main Line's two tracks
+export const LANE = 1.78;                                           // half the distance between the Main Line's two tracks
 const DS = 5;                                                // metres between samples
 
 export class Line {
@@ -20,12 +21,25 @@ export class Line {
     curve.arcLengthDivisions = Math.max(200, Math.ceil(curve.getLength() / 2));
     const n = Math.max(3, Math.ceil(curve.getLength() / DS) + 1), pts = curve.getSpacedPoints(n - 1);
     this.n = n; this.X = new Float32Array(n); this.Z = new Float32Array(n); this.Y = new Float32Array(n); this.S = new Float32Array(n);
-    for(let i = 0; i < n; i++){ this.X[i] = pts[i].x; this.Z[i] = pts[i].z; if(i) this.S[i] = this.S[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); }
-    this.len = this.S[n - 1];
+    for(let i = 0; i < n; i++){ this.X[i] = pts[i].x; this.Z[i] = pts[i].z; }
     this.lanes = d.id === 'main' ? [-LANE, LANE] : [0];
+    this.tdef = tunnels.filter(t => t.line === d.id);
+    this.stations = [];
+    this.level();
+  }
+  // move the line's points (fn gives the offset at each distance along), then measure and level it again
+  shift(fn){
+    for(let i = 0; i < this.n; i++){ const o = fn(this.S[i]); this.X[i] += o.x; this.Z[i] += o.z; }
+    this.level();
+    this.stations.forEach(st => { if(st.px){ st.s = this.S[this.nearestIndex(pxToWorld(st.px[0], st.px[1]))]; } });
+  }
+  level(){
+    const n = this.n;
+    for(let i = 0; i < n; i++) this.S[i] = i ? this.S[i - 1] + Math.hypot(this.X[i] - this.X[i - 1], this.Z[i] - this.Z[i - 1]) : 0;
+    this.len = this.S[n - 1];
     // the level: the ground, smoothed into grades; level through tunnels and over water
     const g = new Float32Array(n); for(let i = 0; i < n; i++) g[i] = heightAt(this.X[i], this.Z[i]);
-    this.tunnels = tunnels.filter(t => t.line === d.id).map(t => { const a = this.nearestIndex(pxToWorld(...t.a)), b = this.nearestIndex(pxToWorld(...t.b)); return {name: t.name, i0: Math.min(a, b), i1: Math.max(a, b)}; });
+    this.tunnels = this.tdef.map(t => { const a = this.nearestIndex(pxToWorld(...t.a)), b = this.nearestIndex(pxToWorld(...t.b)); return {name: t.name, i0: Math.min(a, b), i1: Math.max(a, b)}; });
     const fixed = new Uint8Array(n);
     this.tunnels.forEach(t => { for(let i = t.i0; i <= t.i1; i++) fixed[i] = 1; });
     let base = Float32Array.from(g, h => h + 0.6);
@@ -39,7 +53,6 @@ export class Line {
     [...this.tunnels.map(t => [t.i0, t.i1]), ...this.bridges.map(b => [b.i0, b.i1])].forEach(([a, b]) => { const ya = this.Y[Math.max(0, a - 1)] || this.Y[a], yb = this.Y[Math.min(n - 1, b + 1)] || this.Y[b];
       for(let i = a; i <= b; i++) this.Y[i] = lerp(ya, Math.max(yb, 0), (i - a) / Math.max(1, b - a)) + (fixed[i] === 2 ? 0 : 0); });
     this.bridges.forEach(b => { for(let i = b.i0; i <= b.i1; i++) this.Y[i] = Math.max(this.Y[i], 4); });
-    this.stations = [];
   }
   nearestIndex(w){ let b = 0, bd = Infinity; for(let i = 0; i < this.n; i++){ const d = (this.X[i] - w.x) ** 2 + (this.Z[i] - w.z) ** 2; if(d < bd){ bd = d; b = i; } } return b; }
   // where the line is s metres along, offset lat metres to the left of the direction of travel
@@ -58,6 +71,7 @@ export class Line {
 
 // ------------------------------------------------------------------ the track's look: ballast, sleepers and rails
 const texCache = {};
+export function trackMaterial(kind){ return trackTex(kind); }
 function trackTex(kind){
   if(texCache[kind]) return texCache[kind];
   const gauge = GAUGE[kind], bed = BED[kind];
@@ -73,36 +87,6 @@ function trackTex(kind){
   });
   t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
   return texCache[kind] = new THREE.MeshStandardMaterial({map: t, roughness: 0.9});
-}
-function trackMesh(line, lat){
-  const half = BED[line.kind] / 2, pos = [], uv = [], idx = [], rep = 2.6, o = {};
-  let prev = -1;
-  for(let i = 0; i < line.n; i++){
-    const s = line.S[i]; if(line.inTunnel(s)){ prev = -1; continue; }
-    line.at(s, lat, o);
-    const b = pos.length / 3;
-    pos.push(o.x + o.nx * half, o.y, o.z + o.nz * half, o.x - o.nx * half, o.y, o.z - o.nz * half);
-    uv.push(0, s / rep, 1, s / rep);
-    if(prev >= 0) idx.push(prev, prev + 1, b, prev + 1, b + 1, b);
-    prev = b;
-  }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, trackTex(line.kind)); m.receiveShadow = true; return m;
-}
-// the formation under the track: a bank where the line is above the ground, so it never floats
-function formation(line, grp){
-  const half = BED[line.kind] / 2 + (line.lanes.length > 1 ? LANE : 0) + 0.6, pos = [], idx = [], o = {};
-  let prev = -1;
-  for(let i = 0; i < line.n; i += 2){
-    const s = line.S[i]; if(line.inTunnel(s) || line.bridges.some(b => i >= b.i0 && i <= b.i1)){ prev = -1; continue; }
-    line.at(s, 0, o); const g = Math.min(heightAt(o.x + o.nx * half * 2, o.z + o.nz * half * 2), heightAt(o.x - o.nx * half * 2, o.z - o.nz * half * 2));
-    const drop = Math.max(0.3, o.y - g + 0.3), b = pos.length / 3, top = o.y - 0.05, wide = half + drop * 1.2;
-    pos.push(o.x + o.nx * half, top, o.z + o.nz * half, o.x - o.nx * half, top, o.z - o.nz * half, o.x + o.nx * wide, top - drop, o.z + o.nz * wide, o.x - o.nx * wide, top - drop, o.z - o.nz * wide);
-    if(prev >= 0) idx.push(prev, prev + 1, b, prev + 1, b + 1, b, prev + 2, prev, b + 2, prev, b, b + 2, prev + 1, prev + 3, b + 1, prev + 3, b + 3, b + 1);
-    prev = b;
-  }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, mat(line.kind === 'closed' ? 0x6a7a4a : 0x6f6a5c, 0.95, 0, {side: THREE.DoubleSide})); m.receiveShadow = true; grp.add(m);
 }
 // bridges over water: a deck on stone piers; tunnel mouths in stone
 function structures(line, grp){
@@ -131,21 +115,8 @@ function overview(line, grp){
 export const STATIONS = new Map();
 function stationAt(st, line, grp, big){
   const sIdx = line.nearestIndex(pxToWorld(st.px[0], st.px[1])), s = line.S[sIdx];
-  line.stations.push({name: st.name, s, closed: st.kind === 'closed'});
+  line.stations.push({name: st.name, s, closed: st.kind === 'closed', px: st.px});
   if(st.kind === 'closed') return;
-  const len = big ? 160 : line.kind === 'standard' ? 90 : line.kind === 'miniature' ? 26 : 45, plW = line.kind === 'standard' ? 4.5 : 3;
-  const off = (line.lanes.length > 1 ? LANE : 0) + BED[line.kind] / 2 + 0.25 + plW / 2, o = {}, g = new THREE.Group(); grp.add(g);
-  for(const side of line.lanes.length > 1 ? [1, -1] : [1]) for(let a = -len / 2; a < len / 2; a += 10){
-    const sc = clamp(s + a + 5, 0, line.len); line.at(sc, side * off, o); const top = line.at(sc, 0, {}).y + (line.kind === 'standard' ? 0.9 : 0.55);
-    const ground = heightAt(o.x, o.z), h = Math.max(0.6, top - ground + 0.4);
-    const p = add(g, new THREE.BoxGeometry(plW, h, 10.05), mat(0xa8a49a, 0.85), o.x, top - h / 2, o.z); p.rotation.y = Math.atan2(o.tx, o.tz);
-    const e = add(g, new THREE.BoxGeometry(0.4, 0.06, 10.05), mat(0xeeeeee, 0.6), o.x - o.nx * side * (plW / 2 - 0.2), top + 0.02, o.z - o.nz * side * (plW / 2 - 0.2)); e.rotation.y = p.rotation.y;
-  }
-  // a building behind the platform, larger at the big stations
-  line.at(s, (off + plW / 2 + (big ? 9 : 5)), o); const top = line.at(s, 0, {}).y + 0.9, bw = big ? 30 : line.kind === 'standard' ? 12 : 6, bd = big ? 12 : 6, bh = big ? 8 : 4.5;
-  const b = new THREE.Group(); b.position.set(o.x, Math.min(top, heightAt(o.x, o.z) + 2) - 0.3, o.z); b.rotation.y = Math.atan2(o.tx, o.tz) + Math.PI / 2; g.add(b);
-  box(b, bd, bh, bw, mat(big ? 0x9a4a3a : 0xc9b28a, 0.85), 0, bh / 2, 0);
-  for(const sd of [-1, 1]){ const r = box(b, bd / 2 / Math.cos(0.6) + 0.5, 0.25, bw + 0.8, mat(0x4a4d52, 0.75), sd * bd / 4, bh + Math.tan(0.6) * bd / 4, 0); r.rotation.z = -sd * 0.6; }
   STATIONS.set(st.name, {st, line, s, x: line.at(s).x, y: line.at(s).y, z: line.at(s).z});
 }
 const label = (text, major) => {
@@ -163,8 +134,7 @@ export function buildRailway(net){
   const BIG = new Set(['Tidmouth', 'Knapford', 'Vicarstown', 'Wellsworth', 'Crovan\'s Gate', 'Barrow-in-Furness', 'Kirk Ronan', 'Peel Godred', 'Brendam Docks', 'Arlesburgh', 'Maron']);
   net.lines.forEach(d => {
     const line = new Line(d, net.tunnels); LINES.set(d.id, line);
-    line.lanes.forEach(l => grp.add(trackMesh(line, l)));
-    formation(line, grp); structures(line, grp);
+    structures(line, grp);
     line.overview = overview(line, over);
     d.stops.forEach(n => { const st = byName.get(n); if(st) stationAt(st, line, grp, BIG.has(n) && !STATIONS.has(n)); });
   });
